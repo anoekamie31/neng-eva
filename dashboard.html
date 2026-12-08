@@ -495,6 +495,28 @@
     </div>
   </div>
 
+  <!-- MODAL RESET NILAI -->
+  <div id="resetModal" class="overlay hidden">
+    <div class="modal-box" style="max-width:520px;">
+      <h3 style="font-size:16px;font-weight:800;color:var(--danger);margin-bottom:6px;">Reset Nilai Siswa</h3>
+      <div id="resetInfo" style="font-size:12.5px;margin-bottom:10px;"></div>
+      <div id="resetError" class="alert-error hidden"></div>
+      <div class="setting-row" style="margin-bottom:10px;">
+        <label class="check-line"><input type="radio" name="resetScope" id="resetScopeLast" value="LAST" /> <span id="resetLastText"></span></label>
+        <label class="check-line"><input type="radio" name="resetScope" id="resetScopeAll" value="ALL" /> <span id="resetAllText"></span></label>
+      </div>
+      <div style="margin-bottom:10px;"><label class="filter-label" for="resetReason">Alasan (tercatat di arsip)</label>
+        <input type="text" id="resetReason" class="form-control" maxlength="200" placeholder="mis. gangguan jaringan saat tes" autocomplete="off" /></div>
+      <div style="margin-bottom:10px;"><label class="filter-label" for="resetConfirmName">Ketik nama siswa untuk konfirmasi</label>
+        <input type="text" id="resetConfirmName" class="form-control" autocomplete="off" /></div>
+      <div class="info-banner" style="font-size:11.5px;">Data tidak dihapus permanen: dipindahkan ke tab <strong>Hasil_Arsip</strong> (beserta alasan dan waktu). Log pindah-tab ikut diarsipkan, sesi aktif siswa dibersihkan.</div>
+      <div style="text-align:right;">
+        <button type="button" id="btnCancelReset" class="btn btn-outline">Batal</button>
+        <button type="button" id="btnConfirmReset" class="btn btn-danger-soft" disabled>Reset Nilai</button>
+      </div>
+    </div>
+  </div>
+
   <div id="loadingOverlay" class="overlay">
     <div class="modal-box" style="max-width:320px;text-align:center;"><div class="spinner"></div><div id="loadingText" style="font-weight:700;font-size:13.5px;">Memuat NEng Eva Dashboard...</div></div>
   </div>
@@ -977,7 +999,8 @@
           '<td class="' + (Number(r.skorAkhir) < dash.kkm ? 'score-low-alert' : '') + '" style="font-weight:800;">' + Number(r.skorAkhir).toFixed(2) + '</td>' +
           '<td>' + statusBadge + '</td><td>' + (r.durasi !== '' ? r.durasi + 'm' : '-') + '</td><td>' + tabBadge + '</td>' +
           '<td style="white-space:nowrap;font-size:11.5px;color:var(--text-muted);">' + escapeHtml(r.timestamp) + '</td>' +
-          '<td class="action-cell" style="text-align:center;"><button type="button" class="btn btn-outline btn-xs" data-act="detail" data-uid="' + attr(r.uid) + '">Detail</button> ' + permBtn + '</td></tr>';
+          '<td class="action-cell" style="text-align:center;"><button type="button" class="btn btn-outline btn-xs" data-act="detail" data-uid="' + attr(r.uid) + '">Detail</button> ' + permBtn +
+          ' <button type="button" class="btn btn-danger-soft btn-xs" data-act="reset-score" data-kelas="' + attr(r.kelas) + '" data-nama="' + attr(r.namaSiswa) + '" data-paket="' + attr(r.paketId) + '" title="Arsipkan nilai siswa ini">Reset Nilai</button></td></tr>';
       }).join('');
       $('resultsMoreWrap').classList.toggle('hidden', rows.length <= shown.length);
     }
@@ -1007,6 +1030,31 @@
           }).join('') + '</tbody></table></div>';
         $('detailModalBody').innerHTML = html;
       }).catch(function (err) { $('detailModalBody').innerHTML = '<div class="alert-error">' + escapeHtml(err.message) + '</div>'; });
+    }
+
+    var resetCtx = null;
+    function openResetModal(kelas, nama, paket) {
+      var rows = dash.rawRows.filter(function (r) { return r.kelas === kelas && r.namaSiswa === nama && r.paketId === paket; });
+      var n = rows.length, maxAtt = rows.reduce(function (m, r) { return Math.max(m, Number(r.percobaanKe) || 1); }, 0);
+      resetCtx = { kelas: kelas, nama: nama, paket: paket };
+      $('resetInfo').innerHTML = '<strong>' + escapeHtml(nama) + '</strong> (' + escapeHtml(kelas) + ') &mdash; paket <strong>' + escapeHtml(paket) + '</strong><br>' +
+        n + ' percobaan tercatat' + (Number($('filterDays').value) ? ' (sesuai rentang waktu yang sedang dimuat)' : '') + '.';
+      $('resetLastText').textContent = 'Hanya percobaan terakhir (#' + maxAtt + ') — percobaan sebelumnya tetap berlaku';
+      $('resetAllText').textContent = 'Semua percobaan (' + n + ') — siswa mulai lagi dari percobaan pertama';
+      var multi = n > 1;
+      $('resetScopeLast').disabled = !multi; $('resetScopeLast').checked = multi; $('resetScopeAll').checked = !multi;
+      $('resetReason').value = ''; $('resetConfirmName').value = ''; $('btnConfirmReset').disabled = true;
+      $('resetError').classList.add('hidden'); $('resetModal').classList.remove('hidden');
+    }
+    function submitReset() {
+      if (!resetCtx) return;
+      var scope = $('resetScopeLast').checked ? 'LAST' : 'ALL';
+      $('resetError').classList.add('hidden'); showLoading('Mengarsipkan nilai...');
+      callApi('resetStudentScore', dash.token, resetCtx.kelas, resetCtx.nama, resetCtx.paket, scope, $('resetReason').value.trim()).then(function (res) {
+        $('resetModal').classList.add('hidden'); showToast(res.message || 'Nilai direset.'); return loadAllDashboardData();
+      }).catch(function (e) {
+        $('resetError').textContent = e.message; $('resetError').classList.remove('hidden');
+      }).then(hideLoading);
     }
 
     function toggleRetake(kelas, nama, paket, on) {
@@ -1499,6 +1547,7 @@
         case 'more-results': dash.resultsLimit += RESULTS_PAGE; renderResultsTable(); break;
         case 'detail': openAttemptDetail(d.uid); break;
         case 'retake': toggleRetake(d.kelas, d.nama, d.paket, d.on === '1'); break;
+        case 'reset-score': openResetModal(d.kelas, d.nama, d.paket); break;
         case 'end-session': endSession(d.nama, d.kelas, d.paket); break;
         case 'item-preview': openItemPreviewModal(Number(d.idx)); break;
         case 'item-dist': var row = $('analysis-detail-' + d.idx); if (row) row.classList.toggle('hidden'); break;
@@ -1575,6 +1624,12 @@
     $('detailModal').addEventListener('click', function (e) { if (e.target === $('detailModal')) $('detailModal').classList.add('hidden'); });
     $('btnCloseItemPreviewModal').addEventListener('click', function () { pauseItemPreviewAudio(); $('itemPreviewModal').classList.add('hidden'); });
     $('itemPreviewModal').addEventListener('click', function (e) { if (e.target === $('itemPreviewModal')) { pauseItemPreviewAudio(); $('itemPreviewModal').classList.add('hidden'); } });
+
+    $('resetConfirmName').addEventListener('input', function () {
+      $('btnConfirmReset').disabled = !resetCtx || normalizeApostrophes($('resetConfirmName').value).trim().toLowerCase() !== normalizeApostrophes(resetCtx.nama).trim().toLowerCase();
+    });
+    $('btnConfirmReset').addEventListener('click', submitReset);
+    $('btnCancelReset').addEventListener('click', function () { $('resetModal').classList.add('hidden'); resetCtx = null; });
 
     initDashboard();
   })();
