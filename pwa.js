@@ -13,7 +13,7 @@
     }
     banner.className = 'connection-banner';
     banner.textContent = page === 'student'
-      ? 'Anda sedang offline. Jawaban tes tersimpan di perangkat. Pengiriman hasil akan dicoba kembali saat koneksi pulih; jangan tutup halaman sebelum hasil terkirim.'
+      ? 'Anda sedang offline. Jawaban tes tersimpan di perangkat. Pengiriman dicoba saat koneksi pulih. Jika halaman ditutup, buka kembali portal di perangkat dan browser yang sama.'
       : 'Anda sedang offline. Dashboard yang tersimpan mungkin dapat dibuka, tetapi data terbaru dan semua perubahan memerlukan internet.';
   }
 
