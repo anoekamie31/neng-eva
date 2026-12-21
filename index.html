@@ -4,6 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>NEng Eva — Portal Siswa</title>
+  <meta name="theme-color" content="#3e5b61" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icon-180.png" />
   <style>
     /* Tanpa CSS variables, grid, gap, inset, sticky & font eksternal: aman untuk WebView/HP lama. */
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -17,6 +21,7 @@
 
     .fatal { background: #c93b2b; color: #fff; padding: 10px 14px; font-size: 13px; font-weight: 700; }
     .fatal button { margin-left: 8px; }
+    .connection-banner { background: #f3f0d7; color: #262e2b; border-bottom: 1px solid #c9c177; padding: 9px 14px; font-size: 12.5px; font-weight: 700; text-align: center; }
     .guru-banner { background: #dcd695; color: #262e2b; border-bottom: 1.5px solid #b7b064; padding: 8px 14px; font-size: 12.5px; font-weight: 700; text-align: center; }
 
     .topbar { background: #faf9f4; border-bottom: 1.5px solid #8c9692; padding: 11px 16px; }
@@ -138,11 +143,12 @@
     }
   </style>
 </head>
-<body>
+<body data-pwa-page="student">
   <noscript>
     <div class="fatal">JavaScript dinonaktifkan. Aktifkan JavaScript atau buka tautan ini dengan Chrome/Safari terbaru.</div>
   </noscript>
   <div id="fatalBanner" class="fatal hidden"></div>
+  <div id="connectionBanner" class="connection-banner hidden" role="status" aria-live="polite"></div>
   <div id="guruBanner" class="guru-banner hidden">MODE GURU &mdash; uji coba dengan akun dummy. Hasil tidak masuk statistik siswa.</div>
 
   <header class="topbar">
@@ -1143,9 +1149,10 @@
     }
 
     function sendPending() {
+      state.submitting = true;
       callApiRetry('submitAnswers', [state.pendingPayload], SUBMIT_MAX_RETRY, function (err, res) {
         hideLoading();
-        if (err) { showSubmitError(err); return; }
+        if (err) { state.submitting = false; showSubmitError(err); return; }
         state.submitting = false; state.pendingPayload = null;
         window.onbeforeunload = null;
         clearLocalDraft(); clearActiveMarker(); exitFullscreen();
@@ -1269,6 +1276,12 @@
     });
     $('btnBackFromError').addEventListener('click', backToPortal);
     $('btnBackToPortal').addEventListener('click', backToPortal);
+    window.addEventListener('online', function () {
+      if (!state.pendingPayload || state.submitting || hasClass($('submitErrorModal'), 'hidden') || hasClass($('btnRetrySubmit'), 'hidden')) return;
+      hide($('submitErrorModal'));
+      showLoading(T.submitting);
+      sendPending();
+    });
     $('btnRetakeTest').addEventListener('click', function () {
       hide($('resultSection'));
       beginTest(state.kelas, state.namaSiswa, state.paketId, state.pin, state.teacherToken);
@@ -1281,5 +1294,6 @@
     if (IS_GURU) initGuru(); else initPortal();
   })();
   </script>
+  <script src="pwa.js"></script>
 </body>
 </html>
